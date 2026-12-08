@@ -6,6 +6,7 @@
 <title>N.THREE | 売上・粗利ダッシュボード</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap');
 
@@ -221,6 +222,62 @@
     font-size:13px; font-variant-numeric:tabular-nums; font-family:inherit;
   }
   .channel-edit-field input:focus{ outline:none; border-color:var(--ink-faint); background:var(--track); }
+  /* ---- 在庫タブ ---- */
+  .inv-mode #liveControlsRow, .inv-mode #pastMonthNotice, .inv-mode #mainNote, .inv-mode #asofLine, .inv-mode #periodSelect{ display:none !important; }
+  .inv-msg{ font-size:12.5px; margin:0 2px 10px; min-height:0; }
+  .inv-msg.ok{ color:#2F7D4F; }
+  .inv-msg.err{ color:var(--neg); }
+  .inv-ctl{ display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:0 0 16px; }
+  .inv-ctl label, .inv-form label{ display:flex; flex-direction:column; gap:4px; font-size:11.5px; color:var(--ink-soft); }
+  .inv-ctl select, .inv-ctl input[type=number], .inv-form select, .inv-form input{
+    font-family:inherit; font-size:13px; color:var(--ink); background:var(--surface);
+    border:1px solid var(--border); border-radius:9px; padding:8px 10px; min-width:0;
+  }
+  .inv-ctl .inv-check{ flex-direction:row; align-items:center; gap:6px; font-size:12.5px; color:var(--ink); }
+  .inv-ctl .inv-check input{ padding:0; width:auto; }
+  .inv-tablewrap{ overflow-x:auto; background:var(--surface); border:1px solid var(--border); border-radius:14px; margin-bottom:6px; }
+  .inv-table{ border-collapse:collapse; width:100%; font-size:12.5px; font-variant-numeric:tabular-nums; }
+  .inv-table th{ position:sticky; top:0; background:#FAFAF8; font-weight:600; color:var(--ink-soft); font-size:11.5px; text-align:right; padding:9px 8px; border-bottom:1px solid var(--border); white-space:nowrap; }
+  .inv-table th:first-child, .inv-table td:first-child{ text-align:left; padding-left:14px; }
+  .inv-table td{ text-align:right; padding:8px 8px; border-bottom:1px solid var(--border); white-space:nowrap; }
+  .inv-table tr:last-child td{ border-bottom:none; }
+  .inv-table tr.total td{ font-weight:700; background:#FAFAF8; }
+  .inv-table tr.flag td.diff{ color:var(--neg); font-weight:700; }
+  .inv-table td .sid{ color:var(--ink-faint); font-size:11px; margin-right:6px; }
+  .inv-table td.dim{ color:var(--ink-faint); }
+  .inv-box{ background:var(--surface); border:1px solid var(--border); border-radius:14px; margin-bottom:10px; }
+  .inv-box > summary{ padding:14px 16px; font-size:13.5px; font-weight:600; cursor:pointer; list-style:none; }
+  .inv-box > summary::-webkit-details-marker{ display:none; }
+  .inv-box[open] > summary{ border-bottom:1px solid var(--border); }
+  .inv-body{ padding:14px 16px 16px; }
+  .inv-help{ font-size:12px; color:var(--ink-soft); line-height:1.6; margin-bottom:8px; }
+  .inv-form{ display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; margin-bottom:10px; }
+  .inv-form input[type=number]{ width:78px; }
+  .inv-file{ cursor:pointer; background:var(--surface); border:1px solid var(--border); border-radius:9px; padding:9px 12px; font-size:12.5px !important; color:var(--ink) !important; font-weight:600; flex-direction:row !important; }
+  .inv-file:hover{ background:#FAFAF8; }
+  .inv-list{ font-size:12.5px; }
+  .inv-list .row{ display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 0; border-bottom:1px solid var(--border); }
+  .inv-list .row:last-child{ border-bottom:none; }
+  .inv-list .row .sub{ color:var(--ink-faint); font-size:11.5px; }
+  .inv-del{ color:var(--neg); border:1px solid var(--border); background:var(--surface); border-radius:8px; padding:3px 9px; font-size:11.5px; cursor:pointer; flex:0 0 auto; }
+  .inv-prev{ border:1px dashed var(--border); border-radius:12px; padding:12px 14px; margin:8px 0; font-size:12.5px; line-height:1.7; }
+  .inv-prev table{ width:100%; border-collapse:collapse; font-size:12px; margin:6px 0; }
+  .inv-prev td, .inv-prev th{ padding:4px 6px; text-align:left; border-bottom:1px solid var(--border); }
+  .inv-prev select{ font-size:12px; padding:4px 6px; border:1px solid var(--border); border-radius:6px; max-width:150px; }
+  .inv-prev .btnrow{ display:flex; gap:8px; margin-top:8px; flex-wrap:wrap; }
+  .inv-chans{ display:flex; flex-wrap:wrap; gap:14px; margin:0 2px 10px; font-size:12.5px; }
+  .inv-chans label{ display:flex; align-items:center; gap:5px; cursor:pointer; }
+  .inv-wh{ display:grid; grid-template-columns:1.2fr 1fr 1fr 1fr; gap:6px; padding:10px 16px; font-size:12.5px; align-items:center; font-variant-numeric:tabular-nums; }
+  .inv-wh + .inv-wh{ border-top:1px solid var(--border); }
+  .inv-wh.head{ color:var(--ink-soft); font-size:11.5px; background:#FAFAF8; }
+  .inv-wh > :not(:first-child){ text-align:right; }
+  @media (max-width:480px){
+    .inv-ctl{ grid-template-columns:1fr; }
+    .inv-table{ font-size:12px; }
+    .inv-table th, .inv-table td{ padding:7px 5px; }
+    .inv-table th:first-child, .inv-table td:first-child{ padding-left:10px; white-space:normal; min-width:92px; }
+    .inv-table td .sid{ display:block; margin:0; }
+  }
 </style>
 </head>
 <body>
@@ -252,6 +309,7 @@
     <div class="nav-tabs" id="navTabs">
       <div class="nav-tab active" data-panel="products">商品別</div>
       <div class="nav-tab" data-panel="ledger">累計収支</div>
+      <div class="nav-tab" data-panel="inventory">在庫</div>
     </div>
 
     <div class="panel" id="panel-products">
@@ -483,7 +541,119 @@
     </div>
 
 
-    <div class="note">
+    <div class="panel hidden" id="panel-inventory">
+      <div class="section-row" style="margin-top:6px;">
+        <div class="section-label">在庫の突き合わせ</div>
+        <button class="csv-btn" id="invCsvBtn">CSV出力</button>
+      </div>
+      <div class="tab-row" id="invTabRow"></div>
+
+      <div class="note hidden" id="invSetupNote" style="margin:0 0 14px;">
+        在庫用のテーブルがまだありません。Supabaseの「SQL Editor」で <b>n3_inventory.sql</b> を実行してください。
+      </div>
+      <div id="invMsg" class="inv-msg"></div>
+
+      <div class="inv-ctl">
+        <label>基準の棚卸し日<select id="invBase"></select></label>
+        <label>確認する時点<select id="invTarget"></select></label>
+        <label>許容ズレ(本)<input type="number" id="invTol" value="2" min="0" step="1"></label>
+        <label class="inv-check"><input type="checkbox" id="invOnlyFlag"> 要確認の店だけ</label>
+      </div>
+
+      <div class="stat-grid" id="invStats"></div>
+      <div class="section-note" id="invCoverage" style="margin:-14px 2px 12px;"></div>
+      <div class="inv-tablewrap"><table class="inv-table" id="invTable"></table></div>
+
+      <div class="section-row"><div class="section-label">倉庫の残り</div><div class="section-note">納品(倉庫) − 出た合計</div></div>
+      <div class="inv-chans" id="invChanBox"></div>
+      <div class="ledger-card" id="invWarehouse"></div>
+      <details class="inv-box" id="invChanDetail"><summary>月ごとの社員販売・EC・FC・スクール(「商品別」に入れた本数)</summary><div class="inv-body" id="invChanList"></div></details>
+
+      <div class="section-row"><div class="section-label">データを入力する</div></div>
+
+      <details class="inv-box">
+        <summary>① 棚卸し(店ごとの在庫数)</summary>
+        <div class="inv-body">
+          <div class="inv-help">Excel(.xlsx)かCSVを選ぶと、列を商品に割り当てる画面が出ます。1店ずつ手で入れることもできます。</div>
+          <div class="inv-form">
+            <label>棚卸し日<input type="date" id="invCountDate"></label>
+            <label class="inv-file">Excel/CSVを選ぶ<input type="file" id="invCountFile" accept=".xlsx,.xls,.csv" style="display:none;"></label>
+          </div>
+          <div id="invCountMap"></div>
+          <div class="inv-help" style="margin-top:12px;">1店ずつ入力</div>
+          <div class="inv-form">
+            <label>日付<input type="date" id="invMCountDate"></label>
+            <label>店舗<select id="invMCountStore"></select></label>
+            <label>商品<select id="invMCountProduct"></select></label>
+            <label>旧<input type="number" id="invMCountOld" min="0" value="0"></label>
+            <label>新<input type="number" id="invMCountNew" min="0" value="0"></label>
+            <button class="csv-btn" id="invMCountAdd">保存</button>
+          </div>
+          <div class="inv-help" style="margin-top:12px;">入力済みの棚卸し</div>
+          <div id="invCountList"></div>
+        </div>
+      </details>
+
+      <details class="inv-box">
+        <summary>② 発送(店舗へ出した本数)</summary>
+        <div class="inv-body">
+          <div class="inv-help">
+            ・<b>配送指示CSV</b>(Shift-JIS)…発送した日を入れてから選びます<br>
+            ・<b>ルート外発送依頼シート(.xlsx)</b>…シート名の日付(2026.12.3など)を発送日として使います<br>
+            ・<b>店舗×本数の表</b>(配布個数のExcelなど)…列を商品に割り当てます
+          </div>
+          <div class="inv-form">
+            <label>発送日(CSV・表のとき)<input type="date" id="invShipDate"></label>
+            <label>この日以降のシートだけ(xlsx)<input type="date" id="invShipSince" value="2026-07-02"></label>
+          </div>
+          <div class="inv-form">
+            <label class="inv-file">配送指示CSV / 依頼シートxlsx<input type="file" id="invShipFile" accept=".csv,.xlsx,.xls" style="display:none;"></label>
+            <label class="inv-file">店舗×本数の表<input type="file" id="invShipTableFile" accept=".csv,.xlsx,.xls" style="display:none;"></label>
+          </div>
+          <div id="invShipPreview"></div>
+          <div class="inv-help" style="margin-top:12px;">1件ずつ入力</div>
+          <div class="inv-form">
+            <label>発送日<input type="date" id="invMShipDate"></label>
+            <label>店舗<select id="invMShipStore"></select></label>
+            <label>商品<select id="invMShipProduct"></select></label>
+            <label>本数<input type="number" id="invMShipQty" min="1" value="10"></label>
+            <button class="csv-btn" id="invMShipAdd">追加</button>
+          </div>
+          <div class="inv-help" style="margin-top:12px;">入力済みの発送(新しい順・この商品)</div>
+          <div id="invShipList"></div>
+        </div>
+      </details>
+
+      <details class="inv-box">
+        <summary>③ 納品(倉庫・本社に届いた数)</summary>
+        <div class="inv-body">
+          <div class="inv-form">
+            <label>納品日<input type="date" id="invDelDate"></label>
+            <label>商品<select id="invDelProduct"></select></label>
+            <label>届け先<select id="invDelDest"><option>倉庫</option><option>本社</option></select></label>
+            <label>本数<input type="number" id="invDelQty" min="1" value="1000"></label>
+            <label>メモ<input type="text" id="invDelNote" placeholder="任意"></label>
+            <button class="csv-btn" id="invDelAdd">追加</button>
+          </div>
+          <div id="invDelList"></div>
+        </div>
+      </details>
+
+      <details class="inv-box">
+        <summary>④ 店舗別の販売CSV(期間を指定して書き出したもの)</summary>
+        <div class="inv-body">
+          <div class="inv-help">「N3シリーズ_店舗別_2026-07-03〜2026-07-13…」のように期間が入ったCSVを選ぶと、期間は自動で入ります。同じ期間を入れ直すと上書きされます。</div>
+          <div class="inv-form">
+            <label class="inv-file">販売CSVを選ぶ<input type="file" id="invSalesFile" accept=".csv" style="display:none;"></label>
+          </div>
+          <div id="invSalesPreview"></div>
+          <div class="inv-help" style="margin-top:12px;">入力済みの販売期間</div>
+          <div id="invSalesList"></div>
+        </div>
+      </details>
+    </div>
+
+    <div class="note" id="mainNote">
       毎日「今月」(月初からの累計)期間でダウンロードしたCSVをそのままアップロードする運用です。アップロードした値をそのまま真の月累計として扱うので、推定計算は行っていません。日次の推移・着地予測もこの累計をもとに計算しています。先月比は10月以降、月をまたいだ時点で表示されます。純利益は月ごとではなく、発売開始からの累計でのみ表示されます(売上はヘッダーの月選択で月ごとに確認できます)。
     </div>
   </div>
@@ -2349,6 +2519,8 @@
         p.classList.toggle('hidden', p.id !== 'panel-' + target);
       });
       if (target === 'products') drawTrendChart(currentView);
+      document.body.classList.toggle('inv-mode', target === 'inventory');
+      if (target === 'inventory') invInit();
     });
   });
 
@@ -2446,6 +2618,604 @@
     if (!window.confirm(monthLabelOf(monthKey) + 'の「店舗(CSV)」と「社員販売」のデータを削除します。\n\nEC・スクール・FCの入力や、収支の項目は消えません。\n削除したあと、この月のCSVをアップロードして入れ直してください。\n\nよろしいですか?')) return;
     await resetPastMonthCsvData(monthKey, status);
   });
+
+  // ================= 在庫タブ =================
+  // 計算: 「あるはずの数」= 基準の棚卸し + 基準日より後の発送 − 基準日より後の店舗別販売
+  //   ・発送は 発送日 > 基準日(確認する時点が棚卸し日なら 発送日 <= その日)
+  //   ・販売は 期間の開始日 > 基準日(確認する時点が棚卸し日なら 期間の終了日 <= その日)
+  const INV_PRODUCTS = ['美容液', '化粧水', 'クレンジング', 'クリーム'];
+  const INV_HIN = { 'N3-10003': '美容液', 'N3-10004': '化粧水', 'N3-10167': 'クレンジング', 'N3-10168': 'クリーム' };
+  const INV = { ready: false, stores: {}, aliases: {}, counts: [], ships: [], dels: [], sales: [], chan: { emp: [], ec: [], school: [], fc: [] } };
+  const INV_CHANS = [['emp', '社員販売', 'n3_employee_sales'], ['ec', 'EC', 'n3_ec_sales'], ['fc', 'FC', 'n3_fc_sales'], ['school', 'スクール', 'n3_school_sales']];
+  const invChanOn = { emp: true, ec: true, fc: true, school: false };
+  let invProduct = INV_PRODUCTS[0];
+  let invLastRows = [];
+
+  const $i = id => document.getElementById(id);
+  const invEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  function invMsg(text, ok){
+    const el = $i('invMsg'); if (!el) return;
+    el.textContent = text || ''; el.className = 'inv-msg ' + (text ? (ok === false ? 'err' : 'ok') : '');
+  }
+  function invMd(d){ // 2026-07-13 -> 7/13
+    if (!d) return ''; const p = d.split('-'); return Number(p[1]) + '/' + Number(p[2]);
+  }
+  function invAddDays(d, n){
+    const t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10);
+  }
+  function invToday(){ const t = new Date(); return t.getFullYear() + '-' + String(t.getMonth()+1).padStart(2,'0') + '-' + String(t.getDate()).padStart(2,'0'); }
+
+  // ---------- 店舗名の照合 ----------
+  const INV_ID_RE = /^(\d{3}|SS\d{2})/;
+  function invNorm(s){
+    let t = String(s == null ? '' : s).normalize('NFKC').trim();
+    t = t.replace(/^(\d{3}|SS\d{2})/, '');
+    t = t.replace(/ナイスネイルスクール生サロン/g, 'スクール').replace(/ナイスネイル/g, '').replace(/店$/, '').replace(/[\s　]/g, '');
+    return t;
+  }
+  function invSplitStore(raw){ // "001 和歌山駅前" -> {id:'001', name:'和歌山駅前'}
+    const t = String(raw || '').normalize('NFKC').trim();
+    const m = t.match(INV_ID_RE);
+    if (!m) return null;
+    return { id: m[1], name: invNorm(t) || t.slice(m[1].length).trim() };
+  }
+  function invMatchStore(raw){
+    const t = String(raw || '').normalize('NFKC').trim();
+    if (!t) return null;
+    const m = t.match(INV_ID_RE);
+    if (m && INV.stores[m[1]]) return m[1];
+    const key = invNorm(t);
+    if (INV.aliases[key]) return INV.aliases[key];
+    let hit = null;
+    for (const id in INV.stores){ if (invNorm(INV.stores[id].name) === key) { hit = id; break; } }
+    if (hit) return hit;
+    const cands = [];
+    for (const id in INV.stores){
+      const k = invNorm(INV.stores[id].name);
+      if (k && key && Math.min(k.length, key.length) >= 3 && (k.indexOf(key) >= 0 || key.indexOf(k) >= 0)) cands.push(id);
+    }
+    return cands.length === 1 ? cands[0] : null;
+  }
+  function invStoreName(id){ return id === 'OUT' ? '(店舗以外)' : (INV.stores[id] ? INV.stores[id].name : id); }
+  function invStoreLabel(id){ return id === 'OUT' ? '(店舗以外)' : id + ' ' + invStoreName(id); }
+
+  // ---------- DB ----------
+  async function invFetchAll(table, orderCols){
+    let out = [], from = 0;
+    for (;;){
+      let q = db.from(table).select('*');
+      orderCols.forEach(c => { q = q.order(c); });
+      const { data, error } = await q.range(from, from + 999);
+      if (error) throw error;
+      out = out.concat(data || []);
+      if (!data || data.length < 1000) break;
+      from += 1000;
+    }
+    return out;
+  }
+  async function invInsertChunks(table, rows, opts){
+    for (let i = 0; i < rows.length; i += 500){
+      const chunk = rows.slice(i, i + 500);
+      const q = opts && opts.upsert ? db.from(table).upsert(chunk, { onConflict: opts.onConflict, ignoreDuplicates: !!opts.ignoreDuplicates }) : db.from(table).insert(chunk);
+      const { error } = await q;
+      if (error) throw error;
+    }
+  }
+  async function invLoad(){
+    try {
+      const [stores, aliases, counts, ships, dels, sales] = await Promise.all([
+        invFetchAll('n3_inv_stores', ['store_id']),
+        invFetchAll('n3_inv_aliases', ['alias']),
+        invFetchAll('n3_inv_counts', ['count_date', 'store_id', 'product']),
+        invFetchAll('n3_inv_shipments', ['id']),
+        invFetchAll('n3_inv_deliveries', ['id']),
+        invFetchAll('n3_inv_sales', ['period_from', 'period_to', 'store_id', 'product']),
+      ]);
+      INV.stores = {}; stores.forEach(s => { INV.stores[s.store_id] = { name: s.store_name || '' }; });
+      INV.aliases = {}; aliases.forEach(a => { INV.aliases[a.alias] = a.store_id; });
+      INV.counts = counts; INV.ships = ships; INV.dels = dels; INV.sales = sales;
+      for (const c of INV_CHANS){
+        try { INV.chan[c[0]] = (await invFetchAll(c[2], ['month', 'product'])).filter(r => (r.units || 0) > 0); }
+        catch (e2){ console.error(c[1] + 'の月別本数を読み込めませんでした', e2); INV.chan[c[0]] = []; }
+      }
+      INV.ready = true;
+      $i('invSetupNote').classList.add('hidden');
+    } catch (e) {
+      console.error('在庫データの読み込みに失敗しました', e);
+      INV.ready = false;
+      $i('invSetupNote').classList.remove('hidden');
+    }
+  }
+  async function invRegisterStores(list){ // list: [{id,name}]  既にある店舗は上書きしない
+    const fresh = []; const seen = {};
+    list.forEach(s => { if (s && s.id && !INV.stores[s.id] && !seen[s.id]) { seen[s.id] = 1; fresh.push({ store_id: s.id, store_name: s.name || '' }); } });
+    if (!fresh.length) return;
+    await invInsertChunks('n3_inv_stores', fresh, { upsert: true, onConflict: 'store_id', ignoreDuplicates: true });
+    fresh.forEach(s => { INV.stores[s.store_id] = { name: s.store_name }; });
+  }
+
+  // ---------- 販売の数え方(アプリ本体と同じルール) ----------
+  function invSalesFromRow(r){
+    const g = c => parseInt(r[c], 10) || 0;
+    const bundle = g(COLS.bundleCampaign), starter = g(COLS.starterPass);
+    return {
+      '美容液':      g(COLS.serumRepeat) + g(COLS.serumFirst) + g(COLS.serumCampaign) + bundle + starter,
+      '化粧水':      g(COLS.lotionRepeat) + g(COLS.lotionFirst) + g(COLS.lotionCampaign) + g(COLS.wmoistFirst) + g(COLS.wmoistRepeat) + bundle + starter,
+      'クレンジング': g(COLS.cleansingFirst) + g(COLS.cleansingRepeat),
+      'クリーム':    g(COLS.creamFirst) + g(COLS.creamRepeat) + starter,
+    };
+  }
+
+  // ---------- 突き合わせの計算 ----------
+  function invCountDates(product){
+    const s = {}; INV.counts.forEach(c => { if (c.product === product) s[c.count_date] = 1; });
+    return Object.keys(s).sort();
+  }
+  function invCompute(product, base, target){ // target: 'latest' か 日付
+    const isDate = target && target !== 'latest';
+    const baseMap = {}; INV.counts.forEach(c => { if (c.product === product && c.count_date === base) baseMap[c.store_id] = (c.old_qty || 0) + (c.new_qty || 0); });
+    const actMap = {}; if (isDate) INV.counts.forEach(c => { if (c.product === product && c.count_date === target) actMap[c.store_id] = (c.old_qty || 0) + (c.new_qty || 0); });
+    const shipMap = {};
+    INV.ships.forEach(s => {
+      if (s.product !== product || s.store_id === 'OUT') return;
+      if (s.ship_date <= base) return;
+      if (isDate && s.ship_date > target) return;
+      shipMap[s.store_id] = (shipMap[s.store_id] || 0) + s.qty;
+    });
+    const salesMap = {}; const periods = {};
+    INV.sales.forEach(s => {
+      if (s.product !== product) return;
+      if (s.period_from <= base) return;
+      if (isDate && s.period_to > target) return;
+      salesMap[s.store_id] = (salesMap[s.store_id] || 0) + s.qty;
+      periods[s.period_from + '|' + s.period_to] = 1;
+    });
+    const ids = {};
+    Object.keys(baseMap).forEach(i => { ids[i] = 1; });
+    Object.keys(shipMap).forEach(i => { ids[i] = 1; });
+    const rows = Object.keys(ids).sort().map(id => {
+      const b = baseMap[id] || 0, sh = shipMap[id] || 0, sa = salesMap[id] || 0;
+      const exp = b + sh - sa;
+      const hasAct = isDate && actMap[id] !== undefined;
+      return { id, name: invStoreName(id), hasBase: baseMap[id] !== undefined, base: b, ship: sh, sales: sa, exp, act: hasAct ? actMap[id] : null, diff: hasAct ? actMap[id] - exp : null };
+    });
+    return { rows, periods: Object.keys(periods).sort().map(k => k.split('|')), isDate };
+  }
+  function invCoverageText(base, target, periods){
+    if (!periods.length) return '販売データがありません。④の「店舗別の販売CSV」を入れてください。';
+    let txt = '販売データ: ' + periods.map(p => invMd(p[0]) + '〜' + invMd(p[1])).join(' / ');
+    const warns = [];
+    const expectStart = invAddDays(base, 1);
+    if (periods[0][0] !== expectStart) warns.push('基準日の翌日(' + invMd(expectStart) + ')から始まっていません');
+    for (let i = 1; i < periods.length; i++){
+      const need = invAddDays(periods[i-1][1], 1);
+      if (periods[i][0] !== need) warns.push(invMd(periods[i-1][1]) + 'と' + invMd(periods[i][0]) + 'の間が空いている/重なっています');
+    }
+    if (target !== 'latest' && periods[periods.length-1][1] !== target) warns.push('確認する時点(' + invMd(target) + ')まで届いていません');
+    if (warns.length) txt += '\n⚠ ' + warns.join(' / ') + '(販売が抜けていると「あるはずの数」がずれます)';
+    return txt;
+  }
+
+  function invRender(){
+    const sel = invProduct;
+    const dates = invCountDates(sel);
+    const baseSel = $i('invBase'), tgtSel = $i('invTarget');
+    const prevBase = baseSel.value, prevTgt = tgtSel.value;
+    baseSel.innerHTML = dates.length ? dates.map(d => '<option value="' + d + '">' + invMd(d) + 'の棚卸し</option>').join('') : '<option value="">(棚卸しがありません)</option>';
+    baseSel.value = dates.indexOf(prevBase) >= 0 ? prevBase : (dates[dates.length-1] || '');
+    const base = baseSel.value;
+    const laterDates = dates.filter(d => d > base);
+    tgtSel.innerHTML = '<option value="latest">最新の販売まで(今ある数)</option>' + laterDates.map(d => '<option value="' + d + '">' + invMd(d) + 'の棚卸しと比べる</option>').join('');
+    tgtSel.value = (prevTgt === 'latest' || laterDates.indexOf(prevTgt) >= 0) ? prevTgt : 'latest';
+    const target = tgtSel.value;
+
+    const tbl = $i('invTable'), stats = $i('invStats');
+    if (!base){
+      tbl.innerHTML = '<tr><td style="padding:20px 14px;color:var(--ink-faint);text-align:left;">この商品の棚卸しがまだ入っていません。下の「① 棚卸し」から入れてください。</td></tr>';
+      stats.innerHTML = ''; $i('invCoverage').textContent = ''; invLastRows = []; invRenderWarehouse(); return;
+    }
+    const tol = Math.max(0, parseInt($i('invTol').value, 10) || 0);
+    const res = invCompute(sel, base, target);
+    const onlyFlag = $i('invOnlyFlag').checked;
+    const isFlag = r => r.isDate ? (r.diff !== null && Math.abs(r.diff) > tol) : r.exp < -tol;
+    res.rows.forEach(r => { r.isDate = res.isDate; r.flag = isFlag(r); });
+    invLastRows = res.rows;
+    const shown = onlyFlag ? res.rows.filter(r => r.flag) : res.rows;
+    const sum = k => res.rows.reduce((s, r) => s + (r[k] || 0), 0);
+    const flagged = res.rows.filter(r => r.flag);
+    const negSum = flagged.filter(r => (res.isDate ? r.diff : r.exp) < 0).reduce((s, r) => s + (res.isDate ? r.diff : r.exp), 0);
+    stats.innerHTML =
+      '<div class="stat-card"><div class="stat-label">基準(' + invMd(base) + ')の在庫</div><div class="stat-value">' + num(sum('base')) + '<span class="unit">本</span></div><div class="stat-sub">' + res.rows.filter(r => r.hasBase).length + '店</div></div>' +
+      '<div class="stat-card"><div class="stat-label">+発送 / −販売</div><div class="stat-value" style="font-size:22px;">+' + num(sum('ship')) + ' / −' + num(sum('sales')) + '</div><div class="stat-sub">基準日より後</div></div>' +
+      '<div class="stat-card dark"><div class="stat-label">あるはずの数(合計)</div><div class="stat-value">' + num(sum('exp')) + '<span class="unit">本</span></div><div class="stat-sub">' + (res.isDate ? invMd(target) + 'の棚卸し日時点' : '最新の販売まで') + '</div></div>' +
+      '<div class="stat-card"><div class="stat-label">要確認の店(±' + tol + '本超)</div><div class="stat-value ' + (flagged.length ? 'neg' : '') + '">' + flagged.length + '<span class="unit">店</span></div><div class="stat-sub">' + (res.isDate ? '実数との差(マイナス合計 ' + num(negSum) + ')' : '記録にない補充の疑い(マイナス合計 ' + num(negSum) + ')') + '</div></div>';
+    $i('invCoverage').style.whiteSpace = 'pre-line';
+    $i('invCoverage').textContent = invCoverageText(base, target, res.periods);
+
+    let html = '<tr><th>店舗</th><th>基準</th><th>+発送</th><th>−販売</th><th>あるはず</th>' + (res.isDate ? '<th>実数</th><th>差</th>' : '') + '</tr>';
+    shown.forEach(r => {
+      html += '<tr class="' + (r.flag ? 'flag' : '') + '"><td><span class="sid">' + invEsc(r.id) + '</span>' + invEsc(r.name) + (r.hasBase ? '' : ' <span class="sid">(棚卸しなし)</span>') + '</td>' +
+        '<td' + (r.hasBase ? '' : ' class="dim"') + '>' + num(r.base) + '</td><td>' + (r.ship ? '+' + num(r.ship) : '–') + '</td><td>' + (r.sales ? '−' + num(r.sales) : '–') + '</td>' +
+        '<td class="' + (!res.isDate && r.flag ? 'diff' : '') + '"><b>' + num(r.exp) + '</b></td>' +
+        (res.isDate ? '<td>' + (r.act === null ? '–' : num(r.act)) + '</td><td class="diff">' + (r.diff === null ? '–' : (r.diff > 0 ? '+' : '') + num(r.diff)) + '</td>' : '') + '</tr>';
+    });
+    html += '<tr class="total"><td>合計(' + shown.length + '店)</td><td>' + num(shown.reduce((s, r) => s + r.base, 0)) + '</td><td>+' + num(shown.reduce((s, r) => s + r.ship, 0)) + '</td><td>−' + num(shown.reduce((s, r) => s + r.sales, 0)) + '</td><td>' + num(shown.reduce((s, r) => s + r.exp, 0)) + '</td>' +
+      (res.isDate ? '<td>' + num(shown.reduce((s, r) => s + (r.act || 0), 0)) + '</td><td>' + num(shown.reduce((s, r) => s + (r.diff || 0), 0)) + '</td>' : '') + '</tr>';
+    tbl.innerHTML = html;
+    invRenderWarehouse();
+  }
+
+  function invChanTotal(key, product){
+    return INV.chan[key].filter(r => r.product === product).reduce((s, r) => s + (r.units || 0), 0);
+  }
+  function invRenderWarehouse(){
+    $i('invChanBox').innerHTML = '<span class="section-note">倉庫から出た数に入れる:</span>' + INV_CHANS.map(c => '<label><input type="checkbox" data-chan="' + c[0] + '"' + (invChanOn[c[0]] ? ' checked' : '') + '> ' + c[1] + '</label>').join('');
+    let html = '<div class="inv-wh head"><div>商品</div><div>納品(倉庫)</div><div>出た合計</div><div>倉庫の残り</div></div>';
+    INV_PRODUCTS.forEach(p => {
+      const del = INV.dels.filter(d => d.product === p && d.dest === '倉庫').reduce((s, d) => s + d.qty, 0);
+      const hq = INV.dels.filter(d => d.product === p && d.dest === '本社').reduce((s, d) => s + d.qty, 0);
+      const shipOut = INV.ships.filter(s => s.product === p).reduce((s, x) => s + x.qty, 0);
+      let chanOut = 0; INV_CHANS.forEach(c => { if (invChanOn[c[0]]) chanOut += invChanTotal(c[0], p); });
+      const out = shipOut + chanOut;
+      html += '<div class="inv-wh"><div>' + p + (hq ? '<span style="color:var(--ink-faint);font-size:11px;"> 本社' + num(hq) + '</span>' : '') + '</div><div>' + num(del) + '</div><div>' + num(out) + '<div style="color:var(--ink-faint);font-size:11px;">店舗等' + num(shipOut) + (chanOut ? ' +他' + num(chanOut) : '') + '</div></div><div><b>' + num(del - out) + '</b></div></div>';
+    });
+    $i('invWarehouse').innerHTML = html;
+    // 月ごとの内訳
+    const months = {};
+    INV_CHANS.forEach(c => INV.chan[c[0]].forEach(r => { const k = r.month + '|' + r.product; (months[k] = months[k] || { m: r.month, p: r.product, v: {} }).v[c[0]] = r.units; }));
+    const list = Object.values(months).sort((a, b) => (a.m + a.p).localeCompare(b.m + b.p));
+    $i('invChanList').innerHTML = list.length ? '<div class="inv-list">' + list.map(x => '<div class="row"><div>' + invEsc(x.m) + ' ' + invEsc(x.p) + '<div class="sub">' + INV_CHANS.filter(c => x.v[c[0]]).map(c => c[1] + ' ' + num(x.v[c[0]]) + '本').join(' / ') + '</div></div></div>').join('') + '</div>' : '<div class="inv-help">「商品別」の社員販売・EC・FC・スクールにまだ本数が入っていません</div>';
+  }
+
+  // ---------- 一覧(入力済みデータ) ----------
+  function invRenderLists(){
+    // 棚卸し
+    const cd = {};
+    INV.counts.forEach(c => { const k = c.count_date + '|' + c.product; if (!cd[k]) cd[k] = { d: c.count_date, p: c.product, n: 0, q: 0 }; cd[k].n++; cd[k].q += (c.old_qty || 0) + (c.new_qty || 0); });
+    const cl = Object.values(cd).sort((a, b) => (b.d + b.p).localeCompare(a.d + a.p));
+    $i('invCountList').innerHTML = cl.length ? '<div class="inv-list">' + cl.map(x => '<div class="row"><div>' + invMd(x.d) + ' ' + invEsc(x.p) + '<div class="sub">' + x.n + '店・合計' + num(x.q) + '本</div></div><button class="inv-del" data-cd="' + x.d + '" data-cp="' + invEsc(x.p) + '">削除</button></div>').join('') + '</div>' : '<div class="inv-help">まだありません</div>';
+    // 発送
+    const sl = INV.ships.filter(s => s.product === invProduct).slice().sort((a, b) => b.ship_date.localeCompare(a.ship_date) || b.id - a.id);
+    const bySrc = {};
+    sl.forEach(s => { const k = s.ship_date + '|' + s.source; if (!bySrc[k]) bySrc[k] = { d: s.ship_date, src: s.source, n: 0, q: 0, ids: [] }; bySrc[k].n++; bySrc[k].q += s.qty; bySrc[k].ids.push(s.id); });
+    const groups = Object.values(bySrc);
+    $i('invShipList').innerHTML = groups.length ? '<div class="inv-list">' + groups.slice(0, 60).map(g => '<div class="row"><div>' + invMd(g.d) + ' ・ ' + g.n + '件 ・ ' + num(g.q) + '本<div class="sub">' + invEsc(g.src) + '</div></div><button class="inv-del" data-sd="' + g.d + '" data-ss="' + invEsc(g.src) + '">削除</button></div>').join('') + '</div>' : '<div class="inv-help">この商品の発送はまだありません</div>';
+    // 納品
+    const dl = INV.dels.slice().sort((a, b) => b.delivery_date.localeCompare(a.delivery_date) || b.id - a.id);
+    $i('invDelList').innerHTML = dl.length ? '<div class="inv-list">' + dl.map(d => '<div class="row"><div>' + invMd(d.delivery_date) + ' ' + invEsc(d.product) + ' → ' + invEsc(d.dest) + ' ' + num(d.qty) + '本<div class="sub">' + invEsc(d.note) + '</div></div><button class="inv-del" data-dd="' + d.id + '">削除</button></div>').join('') + '</div>' : '<div class="inv-help">まだありません</div>';
+    // 販売期間
+    const pr = {};
+    INV.sales.forEach(s => { const k = s.period_from + '|' + s.period_to; if (!pr[k]) pr[k] = { f: s.period_from, t: s.period_to, st: {}, q: {} }; pr[k].st[s.store_id] = 1; pr[k].q[s.product] = (pr[k].q[s.product] || 0) + s.qty; });
+    const pl = Object.values(pr).sort((a, b) => a.f.localeCompare(b.f));
+    $i('invSalesList').innerHTML = pl.length ? '<div class="inv-list">' + pl.map(x => '<div class="row"><div>' + invMd(x.f) + '〜' + invMd(x.t) + '<div class="sub">' + Object.keys(x.st).length + '店 ・ ' + INV_PRODUCTS.map(p => p.slice(0, 2) + num(x.q[p] || 0)).join(' ') + '</div></div><button class="inv-del" data-pf="' + x.f + '" data-pt="' + x.t + '">削除</button></div>').join('') + '</div>' : '<div class="inv-help">まだありません</div>';
+
+    // 店舗の選択肢
+    const ids = Object.keys(INV.stores).sort();
+    const opts = ids.map(i => '<option value="' + i + '">' + invEsc(i + ' ' + INV.stores[i].name) + '</option>').join('');
+    ['invMCountStore', 'invMShipStore'].forEach(id => { const el = $i(id); const v = el.value; el.innerHTML = opts; if (v) el.value = v; });
+    const popts = INV_PRODUCTS.map(p => '<option>' + p + '</option>').join('');
+    ['invMCountProduct', 'invMShipProduct', 'invDelProduct'].forEach(id => { const el = $i(id); const v = el.value; el.innerHTML = popts; if (v) el.value = v; });
+  }
+
+  async function invReload(){ await invLoad(); invRenderTabs(); invRender(); invRenderLists(); }
+  function invRenderTabs(){
+    $i('invTabRow').innerHTML = INV_PRODUCTS.map(p => '<div class="tab ' + (p === invProduct ? 'active' : '') + '" data-p="' + p + '">' + p + '</div>').join('');
+  }
+
+  // ---------- ファイル読み込み ----------
+  function invReadBuffer(file){ return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsArrayBuffer(file); }); }
+  async function invReadText(file){ // UTF-8を試し、文字化け(U+FFFD)があればShift-JISで読み直す
+    const buf = await invReadBuffer(file);
+    let t = new TextDecoder('utf-8').decode(buf);
+    if (t.indexOf(' ') >= 0) t = new TextDecoder('shift_jis').decode(buf);
+    return t.replace(/^﻿/, '');
+  }
+  async function invReadWorkbook(file){
+    if (typeof XLSX === 'undefined') throw new Error('Excelを読み込む部品(XLSX)が読み込めませんでした。ネットワークを確認してください');
+    return XLSX.read(await invReadBuffer(file), { type: 'array' });
+  }
+  function invSheetRows(wb, name){ return XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: null, raw: true }); }
+  async function invReadTable(file){ // -> {sheets:[{name, rows}]}
+    if (/\.csv$/i.test(file.name)){
+      const text = await invReadText(file);
+      return { sheets: [{ name: file.name, rows: Papa.parse(text, { skipEmptyLines: true }).data }] };
+    }
+    const wb = await invReadWorkbook(file);
+    return { sheets: wb.SheetNames.map(n => ({ name: n, rows: invSheetRows(wb, n) })) };
+  }
+  function invCell(v){ return v == null ? '' : String(v).normalize('NFKC').trim(); }
+  function invInt(v){ const n = parseInt(String(v == null ? '' : v).replace(/,/g, ''), 10); return isNaN(n) ? 0 : n; }
+  function invHeaderRow(rows){ // 先頭の空でない行をヘッダーとする
+    for (let i = 0; i < Math.min(rows.length, 5); i++){ if (rows[i] && rows[i].some(c => c != null && String(c).trim() !== '')) return i; }
+    return 0;
+  }
+
+  // ---------- ①棚卸し・②表形式の取り込み(列の割り当て) ----------
+  let invTableCtx = null; // {kind:'count'|'ship', file, sheets, sheetIdx}
+  function invGuessCol(h, kind){
+    const t = invCell(h);
+    if (!t || /販売|理想|合計|グループ|配布|発送|順位|来店/.test(t) && kind === 'count') return 'ignore';
+    let p = null;
+    if (/美容液|セラム/.test(t)) p = '美容液'; else if (/化粧水|ローション/.test(t)) p = '化粧水'; else if (/クレンジング/.test(t)) p = 'クレンジング'; else if (/クリーム/.test(t)) p = 'クリーム';
+    if (kind === 'ship') return p && !/販売/.test(t) ? p : 'ignore';
+    if (!p) return 'ignore';
+    return p + '|' + (/旧/.test(t) ? 'old' : 'new');
+  }
+  function invRenderTableMap(containerId){
+    const ctx = invTableCtx; const el = $i(containerId);
+    const sh = ctx.sheets[ctx.sheetIdx]; const hi = invHeaderRow(sh.rows); const head = sh.rows[hi] || [];
+    let storeCol = head.findIndex(h => /店舗|店名/.test(invCell(h))); if (storeCol < 0) storeCol = 0;
+    let opts = '<option value="ignore">使わない</option>';
+    if (ctx.kind === 'count') INV_PRODUCTS.forEach(p => { opts += '<option value="' + p + '|old">' + p + '(旧)</option><option value="' + p + '|new">' + p + '(新・通常)</option>'; });
+    else INV_PRODUCTS.forEach(p => { opts += '<option value="' + p + '">' + p + 'の発送数</option>'; });
+    let html = '<div class="inv-prev"><b>' + invEsc(ctx.file.name) + '</b>' +
+      (ctx.sheets.length > 1 ? '<div>シート: <select id="invTblSheet">' + ctx.sheets.map((s, i) => '<option value="' + i + '"' + (i === ctx.sheetIdx ? ' selected' : '') + '>' + invEsc(s.name) + '</option>').join('') + '</select></div>' : '') +
+      '<div>店舗名の列: <select id="invTblStoreCol">' + head.map((h, i) => '<option value="' + i + '"' + (i === storeCol ? ' selected' : '') + '>' + invEsc(invCell(h) || '(列' + (i + 1) + ')') + '</option>').join('') + '</select></div>' +
+      '<table><tr><th>列</th><th>割り当て</th></tr>';
+    head.forEach((h, i) => {
+      if (i === storeCol || !invCell(h)) return;
+      html += '<tr><td>' + invEsc(invCell(h)) + '</td><td><select data-col="' + i + '" class="invColSel">' + opts + '</select></td></tr>';
+    });
+    html += '</table><div class="btnrow"><button class="csv-btn" id="invTblSave">この内容で保存</button><button class="csv-btn" id="invTblCancel">やめる</button></div></div>';
+    el.innerHTML = html;
+    el.querySelectorAll('.invColSel').forEach(s => { s.value = invGuessCol(head[s.dataset.col], ctx.kind); });
+    const sheetSel = $i('invTblSheet'); if (sheetSel) sheetSel.addEventListener('change', () => { ctx.sheetIdx = parseInt(sheetSel.value, 10); invRenderTableMap(containerId); });
+    $i('invTblCancel').addEventListener('click', () => { el.innerHTML = ''; invTableCtx = null; });
+    $i('invTblSave').addEventListener('click', () => invSaveTable(containerId));
+  }
+  async function invSaveTable(containerId){
+    const ctx = invTableCtx; if (!ctx) return;
+    const el = $i(containerId);
+    const dateEl = ctx.kind === 'count' ? $i('invCountDate') : $i('invShipDate');
+    const date = dateEl.value;
+    if (!date){ invMsg((ctx.kind === 'count' ? '棚卸し日' : '発送日') + 'を入れてください', false); return; }
+    const sh = ctx.sheets[ctx.sheetIdx]; const hi = invHeaderRow(sh.rows);
+    const storeCol = parseInt($i('invTblStoreCol').value, 10);
+    const colMap = {}; el.querySelectorAll('.invColSel').forEach(s => { if (s.value !== 'ignore') colMap[s.dataset.col] = s.value; });
+    if (!Object.keys(colMap).length){ invMsg('商品に割り当てた列がありません', false); return; }
+    try {
+      const newStores = []; const unmatched = []; const agg = {};
+      sh.rows.slice(hi + 1).forEach(r => {
+        if (!r) return;
+        const raw = invCell(r[storeCol]); if (!raw) return;
+        const sp = invSplitStore(raw);
+        let id = invMatchStore(raw);
+        if (!id && sp){ id = sp.id; newStores.push(sp); }
+        if (!id){ unmatched.push(raw); return; }
+        Object.keys(colMap).forEach(c => {
+          const q = invInt(r[c]); const v = colMap[c];
+          if (ctx.kind === 'count'){
+            const [p, k] = v.split('|'); const key = p + '|' + id;
+            if (!agg[key]) agg[key] = { count_date: date, store_id: id, product: p, old_qty: 0, new_qty: 0 };
+            agg[key][k === 'old' ? 'old_qty' : 'new_qty'] += q;
+          } else if (q > 0){
+            const key = v + '|' + id; if (!agg[key]) agg[key] = { ship_date: date, store_id: id, store_name: invStoreName(id), product: v, qty: 0, source: '表:' + ctx.file.name + '#' + sh.name, note: '' };
+            agg[key].qty += q;
+          }
+        });
+      });
+      await invRegisterStores(newStores);
+      const rows = Object.values(agg);
+      if (ctx.kind === 'count'){
+        await invInsertChunks('n3_inv_counts', rows, { upsert: true, onConflict: 'count_date,store_id,product' });
+      } else {
+        const src = rows.length ? rows[0].source : null;
+        if (src){ const { error } = await db.from('n3_inv_shipments').delete().eq('source', src); if (error) throw error; }
+        rows.forEach(r => { r.store_name = invStoreName(r.store_id); });
+        await invInsertChunks('n3_inv_shipments', rows);
+      }
+      el.innerHTML = ''; invTableCtx = null;
+      await invReload();
+      invMsg((ctx.kind === 'count' ? '棚卸し' : '発送') + 'を ' + rows.length + '件 保存しました' + (unmatched.length ? '(店舗が分からず飛ばした行: ' + unmatched.slice(0, 5).join('、') + (unmatched.length > 5 ? ' ほか' : '') + ')' : ''), true);
+    } catch (e){ console.error(e); invMsg('保存に失敗しました: ' + (e.message || e), false); }
+  }
+  async function invStartTable(kind, file, containerId){
+    try {
+      invTableCtx = { kind, file, sheets: (await invReadTable(file)).sheets, sheetIdx: 0 };
+      if (kind === 'count'){ // 棚卸しなら、中身がありそうなシートを先に選ぶ
+        const i = invTableCtx.sheets.findIndex(s => s.rows.length > 5); if (i > 0) invTableCtx.sheetIdx = i;
+      }
+      invRenderTableMap(containerId);
+    } catch (e){ console.error(e); invMsg('ファイルを読み込めませんでした: ' + (e.message || e), false); }
+  }
+
+  // ---------- ②発送(配送指示CSV・ルート外発送依頼シート) ----------
+  let invShipCtx = null; // {items:[{sheet,date,recipient,product,qty,storeId}], label}
+  function invParseSheetDate(name){
+    const m = String(name).normalize('NFKC').match(/(\d{4})[.\-\/](\d{1,2})[.\-\/](\d{1,2})/);
+    return m ? m[1] + '-' + String(m[2]).padStart(2, '0') + '-' + String(m[3]).padStart(2, '0') : null;
+  }
+  function invExtractShipItems(rows, defaults){
+    const hi = invHeaderRow(rows); const head = (rows[hi] || []).map(invCell);
+    const iHin = head.indexOf('品番'), iName = head.indexOf('商品名'), iRec = head.indexOf('受取人'), iQty = head.indexOf('発送個数');
+    if (iRec < 0 || iQty < 0) return null;
+    const items = [];
+    rows.slice(hi + 1).forEach(r => {
+      if (!r) return;
+      const rec = invCell(r[iRec]); const qty = invInt(r[iQty]); if (!rec || qty <= 0) return;
+      const code = iHin >= 0 ? invCell(r[iHin]) : ''; const pname = iName >= 0 ? invCell(r[iName]) : '';
+      let p = INV_HIN[code];
+      if (!p){ if (/セラム|美容液/.test(pname)) p = '美容液'; else if (/発酵化粧水|化粧水/.test(pname)) p = '化粧水'; else if (/クレンジング|Cleansing/i.test(pname)) p = 'クレンジング'; else if (/クリーム|Cream/i.test(pname)) p = 'クリーム'; }
+      if (!p) return;
+      items.push({ recipient: rec, product: p, qty });
+    });
+    return items;
+  }
+  async function invStartShip(file){
+    try {
+      const date = $i('invShipDate').value; const since = $i('invShipSince').value || '0000-00-00';
+      const t = await invReadTable(file); const all = []; const skipped = [];
+      t.sheets.forEach(sh => {
+        const isCsv = /\.csv$/i.test(file.name);
+        const d = isCsv ? date : (invParseSheetDate(sh.name));
+        const items = invExtractShipItems(sh.rows);
+        if (!items) return;
+        if (!d){ skipped.push(sh.name + '(日付が分かりません)'); return; }
+        if (!isCsv && d < since){ skipped.push(sh.name + '(' + invMd(d) + ' は取り込み対象より前)'); return; }
+        const isFc = /FC/i.test(sh.name);
+        items.forEach(it => {
+          let id = (isFc || /支社|本社|倉庫/.test(it.recipient)) ? 'OUT' : invMatchStore(it.recipient);
+          all.push({ sheet: sh.name, date: d, recipient: it.recipient, product: it.product, qty: it.qty, storeId: id });
+        });
+      });
+      if (/\.csv$/i.test(file.name) && !date){ invMsg('発送日を入れてからファイルを選んでください(CSVには日付が入っていません)', false); return; }
+      invShipCtx = { items: all, label: file.name, skipped };
+      invRenderShipPreview();
+    } catch (e){ console.error(e); invMsg('ファイルを読み込めませんでした: ' + (e.message || e), false); }
+  }
+  function invRenderShipPreview(){
+    const el = $i('invShipPreview'); const ctx = invShipCtx; if (!ctx) { el.innerHTML = ''; return; }
+    const items = ctx.items;
+    if (!items.length){ el.innerHTML = '<div class="inv-prev">取り込める発送が見つかりませんでした。' + (ctx.skipped.length ? '<br>' + invEsc(ctx.skipped.join(' / ')) : '') + '</div>'; return; }
+    const groups = {}; items.forEach(it => { const k = it.sheet + '|' + it.date; (groups[k] = groups[k] || []).push(it); });
+    const unm = items.filter(i => i.storeId === null);
+    const ids = Object.keys(INV.stores).sort();
+    const sopts = '<option value="">選んでください</option><option value="OUT">店舗以外(支社・FCなど)として記録</option>' + ids.map(i => '<option value="' + i + '">' + invEsc(i + ' ' + INV.stores[i].name) + '</option>').join('');
+    let html = '<div class="inv-prev"><b>' + invEsc(ctx.label) + '</b><br>' +
+      Object.keys(groups).map(k => { const g = groups[k]; const q = {}; g.forEach(x => { q[x.product] = (q[x.product] || 0) + x.qty; }); return invMd(g[0].date) + '(' + invEsc(g[0].sheet) + '): ' + g.length + '件 ・ ' + Object.keys(q).map(p => p + ' ' + num(q[p])).join(' / '); }).join('<br>') +
+      (ctx.skipped.length ? '<br><span class="section-note">飛ばしたシート: ' + invEsc(ctx.skipped.join(' / ')) + '</span>' : '');
+    if (unm.length){
+      const uniq = {}; unm.forEach(i => { uniq[i.recipient] = 1; });
+      html += '<br><b style="color:var(--neg);">店舗が分からない宛先(' + Object.keys(uniq).length + ')</b><table>' + Object.keys(uniq).map((r, n) => '<tr><td>' + invEsc(r) + '</td><td><select class="invUnmSel" data-r="' + invEsc(r) + '">' + sopts + '</select></td></tr>').join('') + '</table>';
+    }
+    html += '<div class="btnrow"><button class="csv-btn" id="invShipSave">この内容で保存</button><button class="csv-btn" id="invShipCancel">やめる</button></div></div>';
+    el.innerHTML = html;
+    $i('invShipCancel').addEventListener('click', () => { invShipCtx = null; el.innerHTML = ''; });
+    $i('invShipSave').addEventListener('click', invSaveShip);
+  }
+  async function invSaveShip(){
+    const ctx = invShipCtx; if (!ctx) return;
+    const picks = {}; document.querySelectorAll('.invUnmSel').forEach(s => { if (s.value) picks[s.dataset.r] = s.value; });
+    const items = ctx.items.map(i => i.storeId === null ? Object.assign({}, i, { storeId: picks[i.recipient] || null }) : i);
+    const left = items.filter(i => i.storeId === null);
+    if (left.length){ invMsg('店舗が分からない宛先が残っています。選ぶか「店舗以外」にしてください', false); return; }
+    try {
+      // 次回から自動で合うように別名を覚える
+      const newAliases = []; Object.keys(picks).forEach(r => { if (picks[r] !== 'OUT'){ const k = invNorm(r); if (k){ newAliases.push({ alias: k, store_id: picks[r] }); INV.aliases[k] = picks[r]; } } });
+      if (newAliases.length) await invInsertChunks('n3_inv_aliases', newAliases, { upsert: true, onConflict: 'alias' });
+      const bySrc = {};
+      items.forEach(i => { const src = '取込:' + ctx.label + '#' + i.sheet; (bySrc[src] = bySrc[src] || []).push(i); });
+      let total = 0;
+      for (const src of Object.keys(bySrc)){
+        const { error } = await db.from('n3_inv_shipments').delete().eq('source', src); if (error) throw error;
+        const rows = bySrc[src].map(i => ({ ship_date: i.date, store_id: i.storeId, store_name: i.storeId === 'OUT' ? i.recipient : invStoreName(i.storeId), product: i.product, qty: i.qty, source: src, note: i.storeId === 'OUT' ? '店舗以外' : '' }));
+        await invInsertChunks('n3_inv_shipments', rows); total += rows.length;
+      }
+      invShipCtx = null; $i('invShipPreview').innerHTML = '';
+      await invReload(); invMsg('発送を ' + total + '件 保存しました', true);
+    } catch (e){ console.error(e); invMsg('保存に失敗しました: ' + (e.message || e), false); }
+  }
+
+  // ---------- ④店舗別の販売CSV ----------
+  let invSalesCtx = null;
+  async function invStartSales(file){
+    try {
+      const text = await invReadText(file);
+      const parsed = Papa.parse(text, { header: true, skipEmptyLines: true });
+      const rows = parsed.data.filter(r => r[COLS.store] && INV_ID_RE.test(String(r[COLS.store]).normalize('NFKC').trim()));
+      if (!rows.length){ invMsg('店舗の行が見つかりませんでした(「店舗」列が「001 和歌山駅前」の形か確認してください)', false); return; }
+      const m = file.name.normalize('NFKC').match(/(\d{4}-\d{2}-\d{2}).*?(\d{4}-\d{2}-\d{2})/);
+      invSalesCtx = { rows, label: file.name, from: m ? m[1] : '', to: m ? m[2] : '' };
+      const tot = {}; INV_PRODUCTS.forEach(p => { tot[p] = 0; });
+      rows.forEach(r => { const s = invSalesFromRow(r); INV_PRODUCTS.forEach(p => { tot[p] += s[p]; }); });
+      invSalesCtx.tot = tot;
+      invRenderSalesPreview();
+    } catch (e){ console.error(e); invMsg('CSVを読み込めませんでした: ' + (e.message || e), false); }
+  }
+  function invRenderSalesPreview(){
+    const ctx = invSalesCtx; const el = $i('invSalesPreview'); if (!ctx){ el.innerHTML = ''; return; }
+    el.innerHTML = '<div class="inv-prev"><b>' + invEsc(ctx.label) + '</b><br>' + ctx.rows.length + '店 ・ ' + INV_PRODUCTS.map(p => p + ' ' + num(ctx.tot[p])).join(' / ') +
+      '<div class="inv-form" style="margin-top:8px;"><label>期間の開始<input type="date" id="invSalesFrom" value="' + ctx.from + '"></label><label>期間の終了<input type="date" id="invSalesTo" value="' + ctx.to + '"></label></div>' +
+      '<div class="section-note">本数にはスターターパス(美容液・化粧水・クリーム各1本)と、美容液＆化粧水セット(各1本)を含みます。</div>' +
+      '<div class="btnrow"><button class="csv-btn" id="invSalesSave">この期間で保存</button><button class="csv-btn" id="invSalesCancel">やめる</button></div></div>';
+    $i('invSalesCancel').addEventListener('click', () => { invSalesCtx = null; el.innerHTML = ''; });
+    $i('invSalesSave').addEventListener('click', invSaveSales);
+  }
+  async function invSaveSales(){
+    const ctx = invSalesCtx; if (!ctx) return;
+    const from = $i('invSalesFrom').value, to = $i('invSalesTo').value;
+    if (!from || !to || from > to){ invMsg('期間の開始と終了を正しく入れてください', false); return; }
+    const overlap = []; const seen = {};
+    INV.sales.forEach(s => { const k = s.period_from + '|' + s.period_to; if (seen[k] || (s.period_from === from && s.period_to === to)) return; if (s.period_from <= to && s.period_to >= from){ seen[k] = 1; overlap.push(invMd(s.period_from) + '〜' + invMd(s.period_to)); } });
+    if (overlap.length && !window.confirm('入力済みの ' + overlap.join('、') + ' と期間が重なっています。重なったまま保存すると本数が二重になります。\n\nそれでも保存しますか?')) return;
+    try {
+      const stores = []; const out = [];
+      ctx.rows.forEach(r => {
+        const sp = invSplitStore(r[COLS.store]); if (!sp) return; stores.push(sp);
+        const s = invSalesFromRow(r);
+        INV_PRODUCTS.forEach(p => { out.push({ period_from: from, period_to: to, store_id: sp.id, product: p, qty: s[p] }); });
+      });
+      await invRegisterStores(stores);
+      const { error } = await db.from('n3_inv_sales').delete().eq('period_from', from).eq('period_to', to); if (error) throw error;
+      await invInsertChunks('n3_inv_sales', out);
+      invSalesCtx = null; $i('invSalesPreview').innerHTML = '';
+      await invReload(); invMsg(invMd(from) + '〜' + invMd(to) + ' の販売を ' + ctx.rows.length + '店分 保存しました', true);
+    } catch (e){ console.error(e); invMsg('保存に失敗しました: ' + (e.message || e), false); }
+  }
+
+  // ---------- 手入力・削除・CSV出力 ----------
+  function invBind(){
+    $i('invTabRow').addEventListener('click', e => { const t = e.target.closest('.tab'); if (!t) return; invProduct = t.dataset.p; invRenderTabs(); invRender(); invRenderLists(); });
+    ['invBase', 'invTarget', 'invTol', 'invOnlyFlag'].forEach(id => $i(id).addEventListener('change', invRender));
+    $i('invTol').addEventListener('input', invRender);
+    $i('invChanBox').addEventListener('change', e => { const k = e.target.dataset && e.target.dataset.chan; if (!k) return; invChanOn[k] = e.target.checked; invRenderWarehouse(); });
+    $i('invCountFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) invStartTable('count', f, 'invCountMap'); e.target.value = ''; });
+    $i('invShipTableFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) invStartTable('ship', f, 'invShipPreview'); e.target.value = ''; });
+    $i('invShipFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) invStartShip(f); e.target.value = ''; });
+    $i('invSalesFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) invStartSales(f); e.target.value = ''; });
+    $i('invMCountAdd').addEventListener('click', async () => {
+      const d = $i('invMCountDate').value, s = $i('invMCountStore').value, p = $i('invMCountProduct').value;
+      if (!d || !s){ invMsg('日付と店舗を選んでください', false); return; }
+      try {
+        const { error } = await db.from('n3_inv_counts').upsert({ count_date: d, store_id: s, product: p, old_qty: invInt($i('invMCountOld').value), new_qty: invInt($i('invMCountNew').value) }, { onConflict: 'count_date,store_id,product' });
+        if (error) throw error; await invReload(); invMsg(invStoreLabel(s) + ' の ' + p + ' を保存しました', true);
+      } catch (e){ invMsg('保存に失敗しました: ' + (e.message || e), false); }
+    });
+    $i('invMShipAdd').addEventListener('click', async () => {
+      const d = $i('invMShipDate').value, s = $i('invMShipStore').value, p = $i('invMShipProduct').value, q = invInt($i('invMShipQty').value);
+      if (!d || !s || q <= 0){ invMsg('発送日・店舗・本数を入れてください', false); return; }
+      try {
+        const { error } = await db.from('n3_inv_shipments').insert({ ship_date: d, store_id: s, store_name: invStoreName(s), product: p, qty: q, source: '手入力', note: '' });
+        if (error) throw error; await invReload(); invMsg(invStoreLabel(s) + ' に ' + p + ' ' + q + '本 を追加しました', true);
+      } catch (e){ invMsg('保存に失敗しました: ' + (e.message || e), false); }
+    });
+    $i('invDelAdd').addEventListener('click', async () => {
+      const d = $i('invDelDate').value, q = invInt($i('invDelQty').value);
+      if (!d || q <= 0){ invMsg('納品日と本数を入れてください', false); return; }
+      try {
+        const { error } = await db.from('n3_inv_deliveries').insert({ delivery_date: d, product: $i('invDelProduct').value, dest: $i('invDelDest').value, qty: q, note: $i('invDelNote').value || '' });
+        if (error) throw error; $i('invDelNote').value = ''; await invReload(); invMsg('納品を追加しました', true);
+      } catch (e){ invMsg('保存に失敗しました: ' + (e.message || e), false); }
+    });
+    $i('panel-inventory').addEventListener('click', async e => {
+      const b = e.target.closest('.inv-del'); if (!b) return;
+      try {
+        let q = null, label = '';
+        if (b.dataset.cd){ label = b.dataset.cd + ' ' + b.dataset.cp + ' の棚卸し'; q = () => db.from('n3_inv_counts').delete().eq('count_date', b.dataset.cd).eq('product', b.dataset.cp); }
+        else if (b.dataset.sd){ label = b.dataset.sd + ' の発送(' + b.dataset.ss + ')'; q = () => db.from('n3_inv_shipments').delete().eq('ship_date', b.dataset.sd).eq('source', b.dataset.ss).eq('product', invProduct); }
+        else if (b.dataset.dd){ label = 'この納品'; q = () => db.from('n3_inv_deliveries').delete().eq('id', parseInt(b.dataset.dd, 10)); }
+        else if (b.dataset.pf){ label = b.dataset.pf + '〜' + b.dataset.pt + ' の販売'; q = () => db.from('n3_inv_sales').delete().eq('period_from', b.dataset.pf).eq('period_to', b.dataset.pt); }
+        if (!q || !window.confirm(label + ' を削除します。よろしいですか?')) return;
+        const { error } = await q(); if (error) throw error;
+        await invReload(); invMsg('削除しました', true);
+      } catch (e2){ invMsg('削除に失敗しました: ' + (e2.message || e2), false); }
+    });
+    $i('invCsvBtn').addEventListener('click', () => {
+      if (!invLastRows.length) return;
+      const isDate = invLastRows[0].isDate;
+      const head = ['店舗番号', '店舗', '基準', '発送', '販売', 'あるはずの数'].concat(isDate ? ['実数', '差'] : []);
+      const lines = [head].concat(invLastRows.map(r => [r.id, r.name, r.base, r.ship, r.sales, r.exp].concat(isDate ? [r.act === null ? '' : r.act, r.diff === null ? '' : r.diff] : [])));
+      const csv = lines.map(l => l.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
+      a.download = '在庫_' + invProduct + '_' + invToday() + '.csv'; a.click();
+    });
+    ['invCountDate', 'invMCountDate', 'invShipDate', 'invMShipDate', 'invDelDate'].forEach(id => { $i(id).value = invToday(); });
+  }
+  let invInited = false;
+  async function invInit(){
+    if (!invInited){ invInited = true; invBind(); }
+    await invReload();
+  }
 
   async function init(){
     await loadHistory();
