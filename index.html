@@ -2915,7 +2915,7 @@
 
   // ---------- 全体の突き合わせ(納品を基準) ----------
   const INV_OPEN_ROWS = [
-    ['wh_stock', '倉庫在庫(数えた)'], ['hq_stock', '本社在庫'], ['store_stock', '店舗在庫(合計)'],
+    ['wh_stock', '倉庫在庫(数えた)'], ['store_stock', '店舗在庫(数えた合計)'],
     ['store_sold', '店舗販売'], ['school_sold', 'スクール販売'], ['tester', 'テスター'],
     ['employee', '社員販売'], ['ec', 'EC'], ['fc', 'FC'], ['giveaway', 'お客様へお渡し'],
   ];
@@ -2951,18 +2951,19 @@
     const D = delAll.reduce((a, d) => a + d.qty, 0);
     const delWh = delAll.filter(d => d.delivery_date > o.as_of && d.dest === '倉庫').reduce((a, d) => a + d.qty, 0);
     const delHq = delAll.filter(d => d.delivery_date > o.as_of && d.dest === '本社').reduce((a, d) => a + d.qty, 0);
+    const hqAll = delAll.filter(d => d.dest === '本社').reduce((a, d) => a + d.qty, 0);
     const v = {
       deliv: { v: D, d: 0 },
-      wh: { v: o.wh_stock + delWh - shipAll - dEmp - dEc - dFc, d: delWh - shipAll - dEmp - dEc - dFc },
-      hq: { v: o.hq_stock + delHq, d: delHq },
-      store: { v: o.store_stock + shipStores - dStore - dSchool, d: shipStores - dStore - dSchool },
-      sold: { v: o.store_sold + dStore, d: dStore },
-      school: { v: o.school_sold + dSchool, d: dSchool },
+      sold: { v: o.store_sold + dStore, d: dStore }, school: { v: o.school_sold + dSchool, d: dSchool },
       emp: { v: o.employee + dEmp, d: dEmp }, ec: { v: o.ec + dEc, d: dEc }, fc: { v: o.fc + dFc, d: dFc },
-      tester: { v: o.tester, d: 0 }, give: { v: o.giveaway || 0, d: 0 }, out: { v: shipOut, d: shipOut },
+      tester: { v: o.tester, d: 0 }, give: { v: o.giveaway || 0, d: 0 },
+      hq: { v: hqAll, d: delHq }, out: { v: shipOut, d: shipOut },
+      wh: { v: o.wh_stock + delWh - shipAll - dEmp - dEc - dFc, d: delWh - shipAll - dEmp - dEc - dFc },
+      store: { v: o.store_stock + shipStores - dStore - dSchool, d: shipStores - dStore - dSchool },
     };
-    const total = v.wh.v + v.hq.v + v.store.v + v.sold.v + v.school.v + v.emp.v + v.ec.v + v.fc.v + v.tester.v + v.give.v + v.out.v;
-    return { v, total, diff: D - total, asOf: o.as_of };
+    const outTotal = v.sold.v + v.school.v + v.emp.v + v.ec.v + v.fc.v + v.tester.v + v.give.v + v.hq.v + v.out.v;
+    const expected = D - outTotal; const actual = v.wh.v + v.store.v;
+    return { v, expected, actual, diff: actual - expected, asOf: o.as_of };
   }
   function invRenderOverall(){
     const tbl = $i('invOverallTable'); if (!tbl) return;
@@ -2971,20 +2972,21 @@
       tbl.innerHTML = '<tr><td style="padding:18px 14px;color:var(--ink-faint);text-align:left;">まだ数字が入っていません。下の「今日までの数字を入力する」から入れてください。</td></tr>';
       $i('invOpenAsOf').textContent = ''; $i('invOverallNote').textContent = ''; return;
     }
-    const rows = [['deliv', '納品(倉庫+本社)', true], ['wh', '倉庫在庫'], ['hq', '本社在庫'], ['store', '店舗在庫'], ['sold', '店舗販売'], ['school', 'スクール販売'], ['emp', '社員販売'], ['ec', 'EC'], ['fc', 'FC'], ['tester', 'テスター'], ['give', 'お客様へお渡し'], ['out', '店舗以外へ発送']];
+    const fmt = (c, minus) => (minus ? '−' : '') + num(c.v) + (c.d ? '<span class="d">' + (c.d > 0 ? '+' : '') + num(c.d) + '</span>' : '');
+    const line = (label, key, minus, cls) => '<tr class="' + (cls || '') + '"><td>' + label + '</td>' + INV_PRODUCTS.map(p => res[p] ? '<td>' + fmt(res[p].v[key], minus) + '</td>' : '<td class="dim">–</td>').join('') + '</tr>';
+    const sum = (label, fn, cls) => '<tr class="' + (cls || '') + '"><td>' + label + '</td>' + INV_PRODUCTS.map(p => res[p] ? '<td>' + fn(res[p]) + '</td>' : '<td class="dim">–</td>').join('') + '</tr>';
     let html = '<tr><th>項目</th>' + INV_PRODUCTS.map(p => '<th>' + p + '</th>').join('') + '</tr>';
-    rows.forEach(r => {
-      html += '<tr class="' + (r[2] ? 'total' : '') + '"><td>' + r[1] + '</td>' + INV_PRODUCTS.map(p => {
-        const x = res[p]; if (!x) return '<td class="dim">–</td>';
-        const c = x.v[r[0]]; return '<td>' + num(c.v) + (c.d ? '<span class="d">' + (c.d > 0 ? '+' : '') + num(c.d) + '</span>' : '') + '</td>';
-      }).join('') + '</tr>';
-    });
-    html += '<tr class="total"><td>合計(倉庫〜店舗以外)</td>' + INV_PRODUCTS.map(p => '<td>' + (res[p] ? num(res[p].total) : '–') + '</td>').join('') + '</tr>';
-    html += '<tr class="diffrow ' + (INV_PRODUCTS.some(p => res[p] && res[p].diff !== 0) ? 'bad' : '') + '"><td>差(納品 − 合計)</td>' + INV_PRODUCTS.map(p => '<td>' + (res[p] ? (res[p].diff > 0 ? '+' : '') + num(res[p].diff) : '–') + '</td>').join('') + '</tr>';
+    html += line('納品(倉庫+本社)', 'deliv', false, 'total');
+    html += line('− 店舗販売', 'sold', true) + line('− スクール販売', 'school', true) + line('− 社員販売', 'emp', true) + line('− EC', 'ec', true) + line('− FC', 'fc', true);
+    html += line('− テスター', 'tester', true) + line('− お客様へお渡し', 'give', true) + line('− 本社へ納品した分', 'hq', true) + line('− 店舗以外へ発送', 'out', true);
+    html += sum('＝ あるはずの在庫', x => num(x.expected), 'total');
+    html += line('実際の在庫:倉庫', 'wh', false) + line('実際の在庫:店舗', 'store', false);
+    html += sum('実際の在庫 合計', x => num(x.actual), 'total');
+    html += '<tr class="diffrow ' + (INV_PRODUCTS.some(p => res[p] && res[p].diff !== 0) ? 'bad' : '') + '"><td>差(実際 − あるはず)</td>' + INV_PRODUCTS.map(p => '<td>' + (res[p] ? (res[p].diff > 0 ? '+' : '') + num(res[p].diff) : '–') + '</td>').join('') + '</tr>';
     tbl.innerHTML = html;
     const dates = INV_PRODUCTS.filter(p => res[p]).map(p => res[p].asOf);
     $i('invOpenAsOf').textContent = '入力した日: ' + invMd(dates.sort()[dates.length - 1]);
-    $i('invOverallNote').innerHTML = '小さい「+○」は、入力した日より後に増えた・減った分です(「商品別」の本数・発送・納品から自動で反映)。差が0でないときは、納品から使い道を引いても合わない本数です。<br>倉庫在庫は「社員販売・EC・FC」も倉庫から出る前提で動かしています。FCへの発送は「商品別」のFC本数で数えるので、発送の取り込みでは二重に引きません。';
+    $i('invOverallNote').innerHTML = '納品から、売れた・使った・出ていった本数を引いたものが「あるはずの在庫」です。それを、数えた在庫(倉庫+店舗)と比べます。<br>小さい「+○」は、入力した日より後に増えた分で、「商品別」に入れた販売・社員販売・EC・FC・スクールと、発送・納品から自動で反映されます。倉庫・店舗の在庫も、その分だけ自動で動くので、差は新しく数え直すまで変わりません。差が0でないときは、本数が合っていません。';
   }
   function invRenderOpenForm(){
     const el = $i('invOpenForm'); if (!el) return;
@@ -3010,7 +3012,7 @@
       const month = asOf.slice(0, 7); const rows = [];
       INV_PRODUCTS.forEach(p => {
         const r = { product: p, as_of: asOf, baseline: JSON.stringify(invBaselineNow(p, month)), updated_at: new Date().toISOString() };
-        INV_OPEN_ROWS.forEach(f => { const el = document.querySelector('.inv-form-in[data-p="' + p + '"][data-f="' + f[0] + '"]'); r[f[0]] = invInt(el ? el.value : 0); });
+        INV_OPEN_ROWS.forEach(f => { const el = document.querySelector('.inv-form-in[data-p="' + p + '"][data-f="' + f[0] + '"]'); r[f[0]] = invInt(el ? el.value : 0); }); r.hq_stock = 0;
         rows.push(r);
       });
       const { error } = await db.from('n3_inv_opening').upsert(rows, { onConflict: 'product' });
